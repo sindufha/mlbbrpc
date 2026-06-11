@@ -4,12 +4,37 @@ const RPC = require('discord-rpc');
 const clientId = '1513859244472926328'; // Replace with your application's client ID
 const rpc = new RPC.Client({ transport: 'ipc' });
 
+const HERO_LIST = [
+    'Yi Sun Shin', 'Fanny', 'Lancelot', 'Hayabusa', 'Silvanna',
+    'Ling', 'Tigreal', 'Suyou', 'Granger'
+];
+
 let currentActivity = 'idle'; 
 let activityStartTime;
+let selectedHero = null; // To store the hero for the current match
 
 // Fungsi untuk mendapatkan angka acak (untuk membuat waktu tunggu natural)
 function getRandomInt(min, max) {
     return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
+// Fungsi untuk mendapatkan level hero berdasarkan menit yang berlalu
+function getHeroLevel(elapsedMinutes) {
+    let level;
+    if (elapsedMinutes < 1) { // 0-59 seconds
+        level = getRandomInt(1, 1); // Level 1
+    } else if (elapsedMinutes < 2) { // 1 min
+        level = getRandomInt(1, 3); // Level 1-3
+    } else if (elapsedMinutes < 4) { // 2-3 min
+        level = getRandomInt(3, 5); // Level 3-5
+    } else if (elapsedMinutes < 7) { // 4-6 min
+        level = getRandomInt(5, 9); // Level 5-9
+    } else if (elapsedMinutes < 10) { // 7-9 min
+        level = getRandomInt(9, 13); // Level 9-13
+    } else { // 10+ min
+        level = getRandomInt(13, 15); // Level 13-15 (max)
+    }
+    return level;
 }
 
 async function setActivity() {
@@ -45,8 +70,16 @@ async function setActivity() {
             smallImageText = 'Banning & Picking';
             break;
         case 'playing':
+            // Hero should be selected when entering playing state in cycleActivity
+            if (!selectedHero) {
+                selectedHero = HERO_LIST[getRandomInt(0, HERO_LIST.length - 1)]; // Fallback, should not happen
+            }
+            const elapsedSeconds = now - activityStartTime;
+            const elapsedMinutes = Math.floor(elapsedSeconds / 60);
+            const heroLevel = getHeroLevel(elapsedMinutes);
+
             details = 'Ranked';
-            state = 'In Match';
+            state = `${selectedHero} Level ${heroLevel}`;
             largeImageText = 'Mobile Legends: Bang Bang';
             smallImageKey = 'mlbb_small';
             smallImageText = 'Battling';
@@ -117,9 +150,12 @@ async function cycleActivity() {
             break;
         case 'drafting':
             currentActivity = 'playing';
+            // Select hero here to ensure it's consistent for the match
+            selectedHero = HERO_LIST[getRandomInt(0, HERO_LIST.length - 1)];
             break;
         case 'playing':
             currentActivity = 'finishing';
+            selectedHero = null; // Reset selected hero after match
             break;
         case 'finishing':
             currentActivity = 'idle';
@@ -131,7 +167,7 @@ async function cycleActivity() {
 
 rpc.on('ready', () => {
     console.log('Discord RPC connected! Memulai siklus game...');
-    currentActivity = 'finding'; // Saat baru nyala, langsung Finding Match
+    currentActivity = 'idle'; // Mulai dari idle saat pertama kali nyala
     cycleActivity();
 });
 
