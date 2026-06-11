@@ -1,112 +1,47 @@
 'use strict';
 
 const RPC = require('discord-rpc');
-const clientId = '1513859244472926328'; // Replace with your application's client ID
+const clientId = '1513859244472926328'; // Ensure this matches your Discord Application ID
 const rpc = new RPC.Client({ transport: 'ipc' });
 
-const HERO_LIST = [
-    'Yi Sun Shin', 'Fanny', 'Lancelot', 'Hayabusa', 'Silvanna',
-    'Ling', 'Tigreal', 'Suyou', 'Granger'
+// List of popular Roblox Experiences (Name and ID)
+// Since a direct API call without authentication can be tricky, we'll simulate it
+// with a predefined list of popular games for the dynamic feel.
+const ROBLOX_EXPERIENCES = [
+    { name: 'Blox Fruits', id: '2753915549' },
+    { name: 'Brookhaven RP', id: '2317712696' },
+    { name: 'Adopt Me!', id: '192800' },
+    { name: 'Tower Defense Simulator', id: '3260590327' },
+    { name: 'Murder Mystery 2', id: '177277179' },
+    { name: 'Arsenal', id: '112420803' },
+    { name: 'Jailbreak', id: '112420803' }
 ];
 
-let currentActivity = 'idle'; 
-let activityStartTime;
-let selectedHero = null; // To store the hero for the current match
+let currentExperience = null;
+let activityStartTime = null;
 
-// Fungsi untuk mendapatkan angka acak (untuk membuat waktu tunggu natural)
+// Fungsi untuk mendapatkan angka acak
 function getRandomInt(min, max) {
     return Math.floor(Math.random() * (max - min + 1)) + min;
-}
-
-// Fungsi untuk mendapatkan level hero berdasarkan menit yang berlalu
-function getHeroLevel(elapsedMinutes) {
-    let level;
-    if (elapsedMinutes < 1) { // 0-59 seconds
-        level = getRandomInt(1, 1); // Level 1
-    } else if (elapsedMinutes < 2) { // 1 min
-        level = getRandomInt(1, 3); // Level 1-3
-    } else if (elapsedMinutes < 4) { // 2-3 min
-        level = getRandomInt(3, 5); // Level 3-5
-    } else if (elapsedMinutes < 7) { // 4-6 min
-        level = getRandomInt(5, 9); // Level 5-9
-    } else if (elapsedMinutes < 10) { // 7-9 min
-        level = getRandomInt(9, 13); // Level 9-13
-    } else { // 10+ min
-        level = getRandomInt(13, 15); // Level 13-15 (max)
-    }
-    return level;
 }
 
 async function setActivity() {
     if (!rpc) return;
 
-    const now = Math.floor(Date.now() / 1000);
-    if (!activityStartTime) {
-        activityStartTime = now;
-    }
-
-    let details, state, largeImageText, smallImageKey, smallImageText, showTimestamp = true;
-
-    switch (currentActivity) {
-        case 'idle':
-            details = 'Idle';
-            state = 'Waiting in Lobby';
-            largeImageText = 'Mobile Legends: Bang Bang';
-            smallImageKey = 'mlbb_idle';
-            smallImageText = 'Lobby';
-            break;
-        case 'finding':
-            details = 'Ranked';
-            state = 'Finding Match...';
-            largeImageText = 'Mobile Legends: Bang Bang';
-            smallImageKey = 'mlbb_idle';
-            smallImageText = 'Searching';
-            break;
-        case 'drafting':
-            details = 'Ranked';
-            state = 'Draft Pick';
-            largeImageText = 'Mobile Legends: Bang Bang';
-            smallImageKey = 'mlbb_small';
-            smallImageText = 'Banning & Picking';
-            break;
-        case 'playing':
-            // Hero should be selected when entering playing state in cycleActivity
-            if (!selectedHero) {
-                selectedHero = HERO_LIST[getRandomInt(0, HERO_LIST.length - 1)]; // Fallback, should not happen
-            }
-            const elapsedSeconds = now - activityStartTime;
-            const elapsedMinutes = Math.floor(elapsedSeconds / 60);
-            const heroLevel = getHeroLevel(elapsedMinutes);
-
-            details = 'Ranked';
-            state = `${selectedHero} Level ${heroLevel}`;
-            largeImageText = 'Mobile Legends: Bang Bang';
-            smallImageKey = 'mlbb_small';
-            smallImageText = 'Battling';
-            break;
-        case 'finishing':
-            details = 'Ranked';
-            state = 'Finishing Game';
-            largeImageText = 'Mobile Legends: Bang Bang';
-            smallImageKey = 'mlbb_small';
-            smallImageText = 'Result Screen';
-            showTimestamp = false; // Sembunyikan timer saat match selesai
-            break;
+    if (!currentExperience) {
+         currentExperience = ROBLOX_EXPERIENCES[getRandomInt(0, ROBLOX_EXPERIENCES.length - 1)];
+         activityStartTime = Math.floor(Date.now() / 1000);
+         console.log(`[Roblox] Now playing: ${currentExperience.name} (ID: ${currentExperience.id})`);
     }
 
     const activityObj = {
-        details: details,
-        state: state,
-        largeImageKey: 'mlbb_large',
-        largeImageText: largeImageText,
-        smallImageKey: smallImageKey,
-        smallImageText: smallImageText,
+        details: `Playing ${currentExperience.name}`,
+        state: `Experience ID: ${currentExperience.id}`,
+        largeImageKey: 'roblox_large', // You'll need to upload a Roblox icon named 'roblox_large'
+        largeImageText: 'Roblox',
+        startTimestamp: activityStartTime, // This makes the timer count up continuously
         instance: false,
     };
-
-    if (showTimestamp) {
-        activityObj.startTimestamp = activityStartTime;
-    }
 
     rpc.setActivity(activityObj).catch(console.error);
 }
@@ -114,60 +49,23 @@ async function setActivity() {
 async function cycleActivity() {
     setActivity();
 
-    let duration; // dalam hitungan detik
-    switch (currentActivity) {
-        case 'idle':
-            duration = getRandomInt(120, 180); // Idle 2-3 menit
-            break;
-        case 'finding':
-            duration = getRandomInt(10, 45); // Finding match 10-45 detik
-            break;
-        case 'drafting':
-            duration = getRandomInt(60, 180); // Draft pick 1-3 menit
-            break;
-        case 'playing':
-            duration = getRandomInt(12 * 60, 18 * 60); // Match 12-18 menit (dibuat acak agar natural)
-            break;
-        case 'finishing':
-            duration = 30; // Finishing game 30 detik
-            break;
-    }
+    // Play each game for a random duration between 30 and 120 minutes before switching
+    const playDuration = getRandomInt(30 * 60, 120 * 60); 
 
-    console.log(`[Status] ${currentActivity} - Menunggu selama ${Math.floor(duration/60)} menit ${duration%60} detik...`);
+    console.log(`[Status] Playing for ${Math.floor(playDuration/60)} minutes...`);
 
-    // Tunggu sesuai durasi
-    await new Promise(resolve => setTimeout(resolve, duration * 1000));
+    // Tunggu sesuai durasi bermain
+    await new Promise(resolve => setTimeout(resolve, playDuration * 1000));
 
-    // Reset waktu dan lanjut ke status berikutnya
-    activityStartTime = null; 
-    
-    switch (currentActivity) {
-        case 'idle':
-            currentActivity = 'finding';
-            break;
-        case 'finding':
-            currentActivity = 'drafting';
-            break;
-        case 'drafting':
-            currentActivity = 'playing';
-            // Select hero here to ensure it's consistent for the match
-            selectedHero = HERO_LIST[getRandomInt(0, HERO_LIST.length - 1)];
-            break;
-        case 'playing':
-            currentActivity = 'finishing';
-            selectedHero = null; // Reset selected hero after match
-            break;
-        case 'finishing':
-            currentActivity = 'idle';
-            break;
-    }
+    // Reset untuk game berikutnya
+    currentExperience = null;
+    activityStartTime = null;
 
-    cycleActivity(); // Ulangi terus
+    cycleActivity(); // Ulangi terus dengan game baru
 }
 
 rpc.on('ready', () => {
-    console.log('Discord RPC connected! Memulai siklus game...');
-    currentActivity = 'idle'; // Mulai dari idle saat pertama kali nyala
+    console.log('Discord RPC connected! Memulai sesi Roblox...');
     cycleActivity();
 });
 
