@@ -4,99 +4,135 @@ const RPC = require('discord-rpc');
 const clientId = '1513859244472926328'; // Replace with your application's client ID
 const rpc = new RPC.Client({ transport: 'ipc' });
 
-const gameDuration = 15 * 60; // 15 minutes in seconds
-const idleDuration = 1 * 60; // 1 minute in seconds
-
-let currentActivity = 'playing'; // 'playing', 'finishing', 'idle'
+let currentActivity = 'idle'; 
 let activityStartTime;
 
+// Fungsi untuk mendapatkan angka acak (untuk membuat waktu tunggu natural)
+function getRandomInt(min, max) {
+    return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
 async function setActivity() {
-    if (!rpc) {
-        return;
+    if (!rpc) return;
+
+    const now = Math.floor(Date.now() / 1000);
+    if (!activityStartTime) {
+        activityStartTime = now;
     }
 
-    const now = Math.floor(new Date().getTime() / 1000); // Current Unix timestamp in seconds
+    let details, state, largeImageText, smallImageKey, smallImageText, showTimestamp = true;
 
-    let details;
-    let state;
-    let largeImageText;
-    let smallImageKey;
-    let smallImageText;
-    let timestamps = {};
-
-    if (currentActivity === 'playing') {
-        if (!activityStartTime) {
-            activityStartTime = now;
-        }
-        details = 'Ranked';
-        state = 'In Match';
-        timestamps = { start: activityStartTime };
-        largeImageText = 'Mobile Legends: Bang Bang';
-        smallImageKey = 'mlbb_small'; // You'll need to upload these assets to your Discord application
-        smallImageText = 'In a match';
-    } else if (currentActivity === 'finishing') {
-        details = 'Ranked';
-        state = 'Finishing Game';
-        largeImageText = 'Mobile Legends: Bang Bang';
-        smallImageKey = 'mlbb_small';
-        smallImageText = 'Finishing up';
-    } else if (currentActivity === 'idle') {
-        if (!activityStartTime) {
-            activityStartTime = now; // Start idle timer if not already started
-        }
-        details = 'Idle';
-        state = 'Waiting for next match';
-        timestamps = { start: activityStartTime }; // Display elapsed idle time
-        largeImageText = 'Mobile Legends: Bang Bang';
-        smallImageKey = 'mlbb_idle'; // Another asset you'll need
-        smallImageText = 'Idling';
+    switch (currentActivity) {
+        case 'idle':
+            details = 'Idle';
+            state = 'Waiting in Lobby';
+            largeImageText = 'Mobile Legends: Bang Bang';
+            smallImageKey = 'mlbb_idle';
+            smallImageText = 'Lobby';
+            break;
+        case 'finding':
+            details = 'Ranked';
+            state = 'Finding Match...';
+            largeImageText = 'Mobile Legends: Bang Bang';
+            smallImageKey = 'mlbb_idle';
+            smallImageText = 'Searching';
+            break;
+        case 'drafting':
+            details = 'Ranked';
+            state = 'Draft Pick';
+            largeImageText = 'Mobile Legends: Bang Bang';
+            smallImageKey = 'mlbb_small';
+            smallImageText = 'Banning & Picking';
+            break;
+        case 'playing':
+            details = 'Ranked';
+            state = 'In Match';
+            largeImageText = 'Mobile Legends: Bang Bang';
+            smallImageKey = 'mlbb_small';
+            smallImageText = 'Battling';
+            break;
+        case 'finishing':
+            details = 'Ranked';
+            state = 'Finishing Game';
+            largeImageText = 'Mobile Legends: Bang Bang';
+            smallImageKey = 'mlbb_small';
+            smallImageText = 'Result Screen';
+            showTimestamp = false; // Sembunyikan timer saat match selesai
+            break;
     }
 
-    rpc.setActivity({
+    const activityObj = {
         details: details,
         state: state,
-        startTimestamp: timestamps.start,
-        largeImageKey: 'mlbb_large', // You'll need to upload this asset to your Discord application
+        largeImageKey: 'mlbb_large',
         largeImageText: largeImageText,
         smallImageKey: smallImageKey,
         smallImageText: smallImageText,
         instance: false,
-    });
+    };
+
+    if (showTimestamp) {
+        activityObj.startTimestamp = activityStartTime;
+    }
+
+    rpc.setActivity(activityObj).catch(console.error);
 }
 
 async function cycleActivity() {
     setActivity();
 
-    let duration;
-    if (currentActivity === 'playing') {
-        duration = gameDuration;
-    } else if (currentActivity === 'idle') {
-        duration = idleDuration;
-    } else {
-        duration = 30; // Short duration for finishing status
+    let duration; // dalam hitungan detik
+    switch (currentActivity) {
+        case 'idle':
+            duration = getRandomInt(120, 180); // Idle 2-3 menit
+            break;
+        case 'finding':
+            duration = getRandomInt(10, 45); // Finding match 10-45 detik
+            break;
+        case 'drafting':
+            duration = getRandomInt(60, 180); // Draft pick 1-3 menit
+            break;
+        case 'playing':
+            duration = getRandomInt(12 * 60, 18 * 60); // Match 12-18 menit (dibuat acak agar natural)
+            break;
+        case 'finishing':
+            duration = 30; // Finishing game 30 detik
+            break;
     }
 
-    // Wait for the current activity's duration
+    console.log(`[Status] ${currentActivity} - Menunggu selama ${Math.floor(duration/60)} menit ${duration%60} detik...`);
+
+    // Tunggu sesuai durasi
     await new Promise(resolve => setTimeout(resolve, duration * 1000));
 
-    // Transition to the next activity
-    if (currentActivity === 'playing') {
-        currentActivity = 'finishing';
-        activityStartTime = null; // Reset start time for finishing status
-    } else if (currentActivity === 'finishing') {
-        currentActivity = 'idle';
-        activityStartTime = null; // Reset start time for idle status
-    } else if (currentActivity === 'idle') {
-        currentActivity = 'playing';
-        activityStartTime = null; // Reset start time for playing status
+    // Reset waktu dan lanjut ke status berikutnya
+    activityStartTime = null; 
+    
+    switch (currentActivity) {
+        case 'idle':
+            currentActivity = 'finding';
+            break;
+        case 'finding':
+            currentActivity = 'drafting';
+            break;
+        case 'drafting':
+            currentActivity = 'playing';
+            break;
+        case 'playing':
+            currentActivity = 'finishing';
+            break;
+        case 'finishing':
+            currentActivity = 'idle';
+            break;
     }
 
-    cycleActivity(); // Loop indefinitely
+    cycleActivity(); // Ulangi terus
 }
 
 rpc.on('ready', () => {
-    console.log('Discord RPC connected!');
-    cycleActivity(); // Start the activity cycling
+    console.log('Discord RPC connected! Memulai siklus game...');
+    currentActivity = 'finding'; // Saat baru nyala, langsung Finding Match
+    cycleActivity();
 });
 
 rpc.login({ clientId }).catch(console.error);
